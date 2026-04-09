@@ -15,6 +15,7 @@ contract DSCEngineTest is Test {
     deployDSC deployer;
     address weth;
     address ethUsdPriceFeed;
+    address btcUsdPriceFeed;
 
     address public USER = makeAddr("user");
     uint256 public constant AMOUNT_COLLATERAL = 10 ether;
@@ -37,6 +38,30 @@ contract DSCEngineTest is Test {
         assertEq(expectedUsd, actualUsd);
     }
 
+    function testTokenAmountFromUsd() public {
+        uint256 usdAmount = 100 ether;
+        uint256 expectedEth = 0.05 ether;
+        uint256 actualEth = dsce.getTokenAmountFromUsd(weth, usdAmount);
+        assertEq(expectedEth, actualEth);
+    }
+
+    /////////////////////////////
+    // constructor Tests ////////
+    /////////////////////////////
+
+    address[] public tokenAddress;
+    address[] public priceFeedAddress;
+
+    function testRevertsIfTokenLengthDoesntMatchPriceFeeds() public {
+        tokenAddress.push(weth);
+        priceFeedAddress.push(ethUsdPriceFeed);
+        priceFeedAddress.push(btcUsdPriceFeed);
+
+        vm.expectRevert(DSCEngine.DSCEngine__TokenAddressAndPriceFeedAddressMustBeSameLength.selector);
+        new DSCEngine(tokenAddress, priceFeedAddress, address(dsc));
+        // assertEq(tokenAddress.length, priceFeedAddress.length);
+    }
+
     /////////////////////////////
     // depositCollateral Tests //
     /////////////////////////////
@@ -48,5 +73,32 @@ contract DSCEngineTest is Test {
         vm.expectRevert(DSCEngine.DSCEngine__NeedsMoreThanZero.selector);
         dsce.depositCollateral(address(weth), 0);
         vm.stopPrank();
+    }
+
+    function testRevertsWithUnapprovedCollateral() public {
+        ERC20Mock unapprovedToken = new ERC20Mock();
+        unapprovedToken.mint(USER, AMOUNT_COLLATERAL);
+
+        vm.startPrank(USER);
+        vm.expectRevert(DSCEngine.DSCEngine__TokenNotAllowed.selector);
+        dsce.depositCollateral(address(unapprovedToken), AMOUNT_COLLATERAL);
+        vm.stopPrank();
+    }
+
+    modifier depositCollateral() {
+        vm.startPrank(USER);
+        ERC20Mock(weth).approve(address(dsce), AMOUNT_COLLATERAL);
+        dsce.depositCollateral(address(weth), AMOUNT_COLLATERAL);
+        vm.stopPrank();
+        _;
+    }
+
+    function testCanDepositCollateralAndGetAccountInfo() public depositCollateral {
+        (uint256 totalDSCMinted, uint256 totalCollateralValueInUsd) = dsce.getAccountInformation(USER);
+
+        uint256 expectedTotalDSCMinted = 0;
+        uint256 expectedDepositAmount = dsce.getTokenAmountFromUsd(weth, totalCollateralValueInUsd);
+        assertEq(expectedTotalDSCMinted, totalDSCMinted);
+        assertEq(expectedDepositAmount, AMOUNT_COLLATERAL);
     }
 }
