@@ -7,6 +7,7 @@ import {DecentralisedStableCoin} from "../../src/DecentralisedStableCoin.sol";
 import {StdInvariant} from "forge-std/StdInvariant.sol";
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {ERC20Mock} from "@openzeppelin/contracts/mocks/token/ERC20Mock.sol";
+import {MockV3Aggregator} from "../Mocks/MockV3Aggregator.sol";
 
 contract HandlerTest is StdInvariant, Test {
     DecentralisedStableCoin dsc;
@@ -14,6 +15,8 @@ contract HandlerTest is StdInvariant, Test {
 
     ERC20Mock weth;
     ERC20Mock wbtc;
+
+    MockV3Aggregator public ethUSDPriceFeed;
 
     uint256 MAX_DEPOSIT_SIZE = type(uint96).max;
     uint256 public timesMintIsCalled;
@@ -26,11 +29,13 @@ contract HandlerTest is StdInvariant, Test {
         address[] memory collateralTokens = dsce.getCollateralTokens();
         weth = ERC20Mock(collateralTokens[0]);
         wbtc = ERC20Mock(collateralTokens[1]);
+
+        ethUSDPriceFeed = MockV3Aggregator(dsce.getCollateralTokenPriceFeed(address(weth)));
     }
 
     function depositCollateral(uint256 collateralSeed, uint256 amountCollateral) public {
-        ERC20Mock collateral = _getCollateralFromSeed(collateralSeed);
         amountCollateral = bound(amountCollateral, 1, MAX_DEPOSIT_SIZE);
+        ERC20Mock collateral = _getCollateralFromSeed(collateralSeed);
 
         //mint and approve
         vm.startPrank(msg.sender);
@@ -89,4 +94,9 @@ contract HandlerTest is StdInvariant, Test {
             return wbtc;
         }
     }
+
+    // function updateCollateralPrice(uint96 newPrice) public {
+    //     int256 newPriceInt = int256(uint256(newPrice));
+    //     ethUSDPriceFeed.updateAnswer(newPriceInt);
+    // }
 }
